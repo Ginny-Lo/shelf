@@ -1,0 +1,64 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>all my books</title>
+<style>
+body{margin:0;padding:20px;background:#fff;color:#111;font:13px/1.5 system-ui,sans-serif}
+h1{font-size:22px;letter-spacing:-.04em;margin:0 0 8px}
+#shelf{display:flex;flex-wrap:wrap;align-items:flex-end}
+.b,.y{height:var(--h);width:var(--w);margin-top:14px;border-bottom:2px solid #111;box-sizing:content-box}
+.b{border-width:0 0 2px;padding:6px 0;background:var(--c);writing-mode:vertical-rl;font:600 9px system-ui,sans-serif;overflow:hidden;white-space:nowrap;cursor:pointer;margin-right:0;box-shadow:inset -1px 0 #0003}
+.f{width:78px;padding:0;background:#eee center/cover}
+.y{background:#111;color:#fff;writing-mode:vertical-rl;font-size:9px;--w:13px;--h:62px;margin-right:12px;text-align:center}
+#info{min-height:22px;margin:10px 0;color:#666}
+#cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;max-width:420px}
+#cal div{height:30px;border-radius:4px;background:#f3f3f3;padding:2px 5px;font-size:10px}
+</style>
+<h1>all my books</h1>
+<div id="shelf">Loading…</div>
+<div id="info"></div>
+<h1 id="month"></h1><div id="cal"></div>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text || '' });
+// Change these to restyle the shelf
+const COLORS = ['#f4f1ea','#2f4f43','#c9d8e6','#d9694f','#efd36b','#222','#e9c9cf','#6d86a8','#a9bfa3','#fff'];
+const DARK = ['#2f4f43','#d9694f','#222','#6d86a8'];
+
+fetch('/api/books' + location.search).then(r => r.json()).then(({ books, days, error }) => {
+  if (error) { $('shelf').textContent = error; return; }
+  $('shelf').replaceChildren();
+  const years = [...new Set(books.map(b => b.year))].sort().reverse();
+  years.forEach(year => {
+    books.filter(b => b.year === year).forEach(b => {
+      const n = [...b.title].reduce((a, c) => a + c.codePointAt(0), 0);
+      const s = el('button', 'b' + (b.cover ? ' f' : ''), b.cover ? '' : b.title);
+      s.title = b.title;
+      s.style.setProperty('--h', (112 + n % 26) + 'px');
+      if (b.cover) s.style.backgroundImage = `url("${b.cover}")`;
+      else {
+        const c = COLORS[n % COLORS.length];
+        s.style.setProperty('--w', (13 + n % 9) + 'px');
+        s.style.background = c;
+        s.style.color = DARK.includes(c) ? '#fff' : '#222';
+      }
+      s.onclick = () => $('info').textContent = `${b.title} · ${b.status}` +
+        (b.total ? ` · ${b.page}/${b.total} pages (${Math.round(b.page / b.total * 100)}%)` : '');
+      $('shelf').append(s);
+    });
+    $('shelf').append(el('div', 'y', year));
+  });
+  $('info').textContent = `${books.length} books`;
+
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+  $('month').textContent = now.toLocaleDateString('en', { month: 'long', year: 'numeric' });
+  for (let i = 0; i < new Date(y, m, 1).getDay(); i++) $('cal').append(el('span'));
+  for (let d = 1; d <= new Date(y, m + 1, 0).getDate(); d++) {
+    const key = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const hits = days.filter(x => x.date.startsWith(key));
+    const pages = hits.reduce((a, x) => a + x.pages, 0);
+    const cell = el('div', '', pages ? `${d} · ${pages}p` : String(d));
+    if (hits.length) cell.style.background = `rgba(90,140,110,${Math.min(.8, .25 + pages / 120)})`;
+    $('cal').append(cell);
+  }
+}).catch(() => $('shelf').textContent = 'Could not load your books.');
+</script>
